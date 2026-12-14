@@ -2,12 +2,15 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://lejsawwjzbgjussohadn.supabase.co/storage/v1/object/public/; connect-src https://lejsawwjzbgjussohadn.supabase.co; frame-src 'none'; upgrade-insecure-requests">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, noarchive, noimageindex">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Adicionar Conteúdo</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261213">
 </head>
 <body>
     <header>
@@ -20,18 +23,18 @@
             </ul>
         </nav>
     </header>
-    
+
     <main>
-        <section id="adicionar">
-            
+        <section id="adicionar" hidden>
+
             <h2>Nova Mensagem com Foto</h2>
             <form id="adicionar-mensagem-form">
-                <label for="imagem-url">Escolha a foto:</label>
-                <input type="file" id="imagem-url" name="imagem-url" accept="image/*" required>
-                
+                <label for="imagem-url">Escolha uma foto (JPG, PNG ou WebP, até 15 MB)</label>
+                <input type="file" id="imagem-url" name="imagem-url" accept="image/jpeg,image/webp,image/png" required>
+
                 <label for="mensagem">Escreva algo fofo:</label>
-                <textarea id="mensagem" name="mensagem" required placeholder="Digite sua mensagem aqui..."></textarea>
-                
+                <textarea id="mensagem" name="mensagem" maxlength="6000" required placeholder="Digite sua mensagem aqui..."></textarea>
+
                 <button type="submit">Enviar Mensagem</button>
             </form>
 
@@ -40,8 +43,8 @@
             <h2>Novo Filme para a Lista</h2>
             <form id="adicionar-filme-form">
                 <label for="nome-filme">Nome do Filme:</label>
-                <input type="text" id="nome-filme" name="nome-filme" required placeholder="Ex: Como eu era antes de você">
-                
+                <input type="text" id="nome-filme" name="nome-filme" maxlength="250" required placeholder="Ex: Como eu era antes de você">
+
                 <button type="submit">Adicionar Filme</button>
             </form>
 
@@ -50,18 +53,17 @@
             <h2>Novo Destino</h2>
             <form id="adicionar-lugar-form">
                 <label for="nome-lugar">Onde fomos?</label>
-                <input type="text" id="nome-lugar" name="nome-lugar" required placeholder="Ex: Restaurante Japonês">
-                
+                <input type="text" id="nome-lugar" name="nome-lugar" maxlength="250" required placeholder="Ex: Restaurante Japonês">
+
                 <label for="data-visita">Quando foi?</label>
                 <input type="date" id="data-visita" name="data-visita" required>
-                
+
                 <button type="submit">Salvar Lugar</button>
             </form>
 
         </section>
     </main>
-    
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@1.35.7"></script>
-    <script src="script.js"></script>
+
+    <script src="script.js?v=20261213"></script>
 </body>
 </html>
