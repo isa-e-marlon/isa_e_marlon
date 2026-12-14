@@ -2,10 +2,13 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://lejsawwjzbgjussohadn.supabase.co/storage/v1/object/public/; connect-src https://lejsawwjzbgjussohadn.supabase.co; frame-src 'none'; upgrade-insecure-requests">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, noarchive, noimageindex">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cine Casal</title>
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261213">
 </head>
 <body>
     <header>
@@ -19,23 +22,22 @@
         </nav>
     </header>
     <main>
-        
+
         <div class="abas-container">
-            <button class="aba-btn ativa" onclick="mudarAba('quero-ver')">🍿 Quero Ver</button>
-            <button class="aba-btn" onclick="mudarAba('ja-vistos')">⭐ Já Vistos</button>
+            <button class="aba-btn ativa" data-aba="quero-ver">🍿 Quero Ver</button>
+            <button class="aba-btn" data-aba="ja-vistos">⭐ Já Vistos</button>
         </div>
 
         <section id="aba-quero-ver" class="conteudo-aba">
             <div id="lista-desejos-container"></div>
         </section>
 
-        <section id="aba-ja-vistos" class="conteudo-aba" style="display: none;">
+        <section id="aba-ja-vistos" class="conteudo-aba" hidden>
             <div id="lista-assistidos-container"></div>
         </section>
 
     </main>
-    
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@1.35.7"></script>
-    <script src="script.js"></script>
+
+    <script src="script.js?v=20261213"></script>
 </body>
 </html>
