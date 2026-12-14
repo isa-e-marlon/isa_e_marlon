@@ -2,10 +2,13 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https://lejsawwjzbgjussohadn.supabase.co/storage/v1/object/public/; connect-src https://lejsawwjzbgjussohadn.supabase.co; frame-src 'none'; upgrade-insecure-requests">
+    <meta name="referrer" content="no-referrer">
+    <meta name="robots" content="noindex, noarchive, noimageindex">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Cine Casal</title>
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Montserrat:wght@400;600&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=20261213">
 </head>
 <body>
     <header>
@@ -19,20 +22,19 @@
     <main>
         <section class="login-box">
             <h2>Entre para editar</h2>
-            <form id="login-form">
+            <form id="login-form" method="post" action="login.html">
                 <label for="email">Email:</label>
-                <input type="email" id="email" required placeholder="Seu email">
-                
+                <input type="email" id="email" autocomplete="username" required placeholder="Seu email">
+
                 <label for="password">Senha:</label>
-                <input type="password" id="password" required placeholder="Sua senha">
-                
+                <input type="password" id="password" autocomplete="current-password" required placeholder="Sua senha">
+
                 <button type="submit">Entrar</button>
             </form>
-            <p id="login-msg" class="texto-centro"></p>
+            <p id="login-msg" role="status" class="texto-centro"></p>
         </section>
     </main>
-    
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@1.35.7"></script>
-    <script src="script.js"></script>
+
+    <script src="script.js?v=20261213"></script>
 </body>
 </html>
