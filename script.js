@@ -1,352 +1,372 @@
-console.log('SCRIPT CORRIGIDO FINAL - SEM ERROS DE SINTAXE');
+'use strict';
 
-const SUPABASE_URL = 'https://lejsawwjzbgjussohadn.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxlanNhd3dqemJnanVzc29oYWRuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDg1MjYyMTEsImV4cCI6MjA2NDEwMjIxMX0.uLeYHOAClgS9UIFqx9R4wMmxCbyH98EEVFxwVI2uk98';
+// A chave publicável identifica o site. O Supabase decide o acesso com RLS.
+const ORIGEM = 'https://lejsawwjzbgjussohadn.supabase.co';
+const CHAVE = 'sb_publishable_DEzCLHGFkNOt6glWi7eNvw_h_zobckQ';
+const SESSAO = 'isa_e_marlon.sessao.v2';
+const FOTOS = '/storage/v1/object/public/';
+const porId = id => document.getElementById(id);
+const tipos = new Map([['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']]);
+let sessao = null;
+let renovacao;
+class Aviso extends Error {}
 
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-let usuarioLogado = null;
-
-document.addEventListener('DOMContentLoaded', async () => {
-    // 1. CHECAR LOGIN
-    const session = supabaseClient.auth.session();
-    usuarioLogado = session ? session.user : null;
-    
-    atualizarMenu();
-
-    // Redireciona se tentar entrar em adicionar.html sem logar
-    if (window.location.pathname.includes('adicionar.html') && !usuarioLogado) {
-        window.location.href = 'login.html';
+async function requisicao(caminho, { metodo='GET', dados, token, retorno=false }={}) {
+    const headers = {apikey: CHAVE};
+    if (token) headers.Authorization = 'Bearer ' + token;
+    if (retorno) headers.Prefer = 'return=representation';
+    let body;
+    if (dados instanceof Blob) {
+        headers['Content-Type'] = dados.type;
+        body = dados;
+    } else if (dados !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify(dados);
     }
-
-    // 2. CARREGAR CONTEÚDO (Verifica qual página está aberta)
-    const filmesContainer = document.getElementById('lista-desejos-container');
-    if (filmesContainer) carregarFilmes();
-
-    const lugaresContainer = document.getElementById('lugares-container');
-    if (lugaresContainer) carregarLugares(lugaresContainer);
-
-    const mensagensContainer = document.getElementById('mensagens-container');
-    if (mensagensContainer) carregarMensagens(mensagensContainer);
-
-    // 3. LOGIN FORM (Página de Login)
-    const loginForm = document.getElementById('login-form');
-    if (loginForm) {
-        loginForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
-            const msg = document.getElementById('login-msg');
-            
-            if(msg) msg.innerText = "Entrando...";
-
-            const { error } = await supabaseClient.auth.signIn({ email, password });
-            if (error) {
-                if(msg) { 
-                    msg.innerText = "Erro: " + error.message; 
-                    msg.style.color = "red"; 
-                }
-            } else {
-                window.location.href = 'index.html';
-            }
-        });
+    const resposta = await fetch(ORIGEM + caminho, {
+        method: metodo, headers, body, credentials:'omit', redirect:'error',
+        cache:'no-store', referrerPolicy:'no-referrer',
+        signal: AbortSignal.timeout(dados instanceof Blob ? 90000 : 18000)
+    });
+    if (!resposta.ok) {
+        const erro = new Error('Falha na solicitação');
+        erro.status = resposta.status;
+        throw erro;
     }
+    const texto = await resposta.text();
+    return texto ? JSON.parse(texto) : null;
+}
 
-    // 4. ATIVAR OS FORMULÁRIOS DE ADIÇÃO
-    configurarFormularios();
-});
+function esquecer() {
+    sessao = null;
+    try { sessionStorage.removeItem(SESSAO); } catch {}
+}
 
-// ======================================================
-//              MENU E LOGOUT
-// ======================================================
-function atualizarMenu() {
-    const menu = document.getElementById('menu-principal');
-    if (!menu) return;
+function salvar(usuario) {
+    if (!usuario.access_token || !usuario.refresh_token || !usuario.expires_in) {
+        throw new Aviso('Não foi possível validar o login.');
+    }
+    const nova = {
+        token: usuario.access_token,
+        renovacao: usuario.refresh_token,
+        expira: Date.now() + usuario.expires_in * 1000
+    };
+    try { sessionStorage.setItem(SESSAO, JSON.stringify(nova)); }
+    catch { throw new Aviso('Permita o armazenamento da sessão nesta aba para entrar.'); }
+    sessao = nova;
+}
 
-    // Limpa links dinâmicos antigos para não duplicar
-    menu.querySelectorAll('.link-dinamico').forEach(l => l.remove());
+async function tokenAtual() {
+    if (!sessao) throw new Aviso('Entre na sua conta para continuar.');
+    if (sessao.expira <= Date.now() + 60000) {
+        renovacao ??= requisicao('/auth/v1/token?grant_type=refresh_token', {
+            metodo:'POST', dados:{refresh_token:sessao.renovacao}
+        }).then(salvar).catch(erro => {
+            if ([400,401,403].includes(erro.status)) esquecer();
+            throw erro;
+        }).finally(() => { renovacao = undefined; });
+        await renovacao;
+    }
+    return sessao.token;
+}
 
-    if (usuarioLogado) {
-        // Se logado: mostra ADICIONAR e SAIR
-        const liAdd = document.createElement('li');
-        liAdd.className = 'link-dinamico';
-        liAdd.innerHTML = `<a href="adicionar.html">Adicionar</a>`;
-        menu.appendChild(liAdd);
-
-        const liSair = document.createElement('li');
-        liSair.className = 'link-dinamico';
-        liSair.innerHTML = `<a href="#" onclick="sair()" style="background:#ff4d4d; border:none;">Sair</a>`;
-        menu.appendChild(liSair);
-    } else {
-        // Se não logado: mostra LOGIN
-        const liLogin = document.createElement('li');
-        liLogin.className = 'link-dinamico';
-        liLogin.innerHTML = `<a href="login.html">Login 🔒</a>`;
-        menu.appendChild(liLogin);
+async function validarSessao() {
+    try {
+        sessao = JSON.parse(sessionStorage.getItem(SESSAO));
+        if (!sessao?.token || !sessao.renovacao || !Number.isFinite(sessao.expira)) {
+            sessao = null;
+            return;
+        }
+        await requisicao('/auth/v1/user', {token:await tokenAtual()});
+    } catch (erro) {
+        if ([400,401,403].includes(erro.status)) esquecer();
+        sessao = null;
     }
 }
 
-window.sair = async () => {
-    await supabaseClient.auth.signOut();
-    window.location.href = 'index.html';
-};
+function elemento(tag, texto, classe) {
+    const el = document.createElement(tag);
+    if (texto != null) el.textContent = String(texto);
+    if (classe) el.className = classe;
+    return el;
+}
 
-// ======================================================
-//              CARREGAMENTO DE DADOS
-// ======================================================
+function mostrarErro(erro) {
+    if (erro instanceof Aviso) return erro.message;
+    if (erro.status === 401 || erro.status === 403) return 'Entre novamente com a conta autorizada.';
+    if (erro.status === 429) return 'Muitas tentativas. Aguarde alguns minutos.';
+    return 'Não foi possível confirmar a operação. Confira a conexão e atualize a página.';
+}
 
-// --- CARREGAR FILMES ---
-async function carregarFilmes() {
-    const listaDesejos = document.getElementById('lista-desejos-container');
-    const listaAssistidos = document.getElementById('lista-assistidos-container');
-    if (!listaDesejos || !listaAssistidos) return;
+function botao(rotulo, classe, acao) {
+    const btn = elemento('button',rotulo,classe);
+    btn.type = 'button';
+    btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try { await acao(); }
+        catch (erro) { alert(mostrarErro(erro)); }
+        finally { btn.disabled = false; }
+    });
+    return btn;
+}
 
-    listaDesejos.innerHTML = '<p class="texto-centro">Carregando...</p>';
-    
-    // Tabela Filmes usa 'created_at'
-    const { data, error } = await supabaseClient
-        .from('filmes').select('*').order('created_at', { ascending: false });
-
-    if (error) {
-        console.error("Erro Filmes:", error);
-        listaDesejos.innerHTML = '<p class="texto-centro">Erro ao carregar filmes.</p>';
-        return;
+function menu() {
+    const lista = porId('menu-principal');
+    if (!lista) return;
+    function link(nome, href) {
+        const item = elemento('li');
+        const a = elemento('a',nome);
+        a.href = href;
+        item.append(a);
+        lista.append(item);
+        return a;
     }
+    if (!sessao) { link('Login 🔒','login.html'); return; }
+    if (!porId('adicionar')) link('Adicionar','adicionar.html');
+    link('Sair','index.html').addEventListener('click', async ev => {
+        ev.preventDefault();
+        try {
+            await requisicao('/auth/v1/logout?scope=local',{metodo:'POST',token:await tokenAtual()});
+        } catch { alert('Sessão encerrada nesta aba. Não foi possível confirmar a saída no servidor.'); }
+        finally { esquecer(); location.replace('index.html'); }
+    });
+}
 
-    listaDesejos.innerHTML = '';
-    listaAssistidos.innerHTML = '';
-
-    if (data.length === 0) {
-        listaDesejos.innerHTML = '<p class="texto-centro">Nenhum filme ainda.</p>';
-        return;
-    }
-
-    data.forEach((filme) => {
-        const div = document.createElement('div');
-        div.className = 'card-filme';
-
-        const btnExcluir = usuarioLogado 
-            ? `<button class="btn-excluir-mini" onclick="excluirItem('filmes', '${filme.id}')">🗑️</button>` 
-            : '';
-
-        if (filme.assistido) {
-            let estrelas = '';
-            for(let i=1; i<=5; i++) estrelas += i <= filme.nota ? '⭐' : '☆';
-            
-            div.innerHTML = `
-                ${btnExcluir}
-                <div class="nome-filme">${filme.nome_filme}</div>
-                <div style="color: #ffd700; font-size: 1.2rem;">${estrelas}</div>
-            `;
-            listaAssistidos.appendChild(div);
-        } else {
-            let interacao = usuarioLogado 
-                ? `<button class="btn-ja-vi" id="btn-ver-${filme.id}">Já assistimos!</button>
-                   <div id="avaliar-${filme.id}" class="avaliar-area" style="display:none;">
-                     ${[1,2,3,4,5].map(n => `<button class="estrelas-btn" onclick="avaliarFilme(${filme.id}, ${n})">⭐</button>`).join('')}
-                   </div>`
-                : '';
-
-            div.innerHTML = `
-                ${btnExcluir}
-                <div class="nome-filme">🎬 ${filme.nome_filme}</div>
-                ${interacao}
-            `;
-            listaDesejos.appendChild(div);
-            
-            if (usuarioLogado) {
-                setTimeout(() => {
-                    const btn = document.getElementById(`btn-ver-${filme.id}`);
-                    if(btn) {
-                        btn.onclick = () => {
-                            btn.style.display = 'none';
-                            document.getElementById(`avaliar-${filme.id}`).style.display = 'block';
-                        };
-                    }
-                }, 0);
-            }
+function entrada(form) {
+    form.addEventListener('submit',async ev => {
+        ev.preventDefault();
+        const btn = form.querySelector('button');
+        const msg = porId('login-msg');
+        btn.disabled = true;
+        msg.textContent = 'Entrando…';
+        try {
+            const dados = {email:porId('email').value.trim(),password:porId('password').value};
+            salvar(await requisicao('/auth/v1/token?grant_type=password',{metodo:'POST',dados}));
+            location.replace('index.html');
+        } catch (erro) {
+            msg.textContent = [400,401,403].includes(erro.status)
+                ? 'Confira o e-mail e a senha.' : mostrarErro(erro);
+        } finally {
+            porId('password').value = '';
+            btn.disabled = false;
         }
     });
 }
 
-// --- CARREGAR LUGARES ---
-async function carregarLugares(container) {
-    container.innerHTML = '<p class="texto-centro">Carregando...</p>';
-    // Tabela Lugares usa 'data_visita'
-    const { data } = await supabaseClient.from('lugares').select('*').order('data_visita');
-    if(!data) return;
-    
-    container.innerHTML = '';
-    data.forEach(l => {
-        const btnExcluir = usuarioLogado ? `<button class="excluir-btn2" onclick="excluirItem('lugares', '${l.id}')">🗑️</button>` : '';
-        const div = document.createElement('div');
-        div.className = 'lugar';
-        
-        div.innerHTML = `
-            <p><strong>📍 ${l.nome_lugar}</strong></p>
-            <p><small>${new Date(l.data_visita + 'T12:00:00').toLocaleDateString('pt-BR')}</small></p>
-            ${btnExcluir}
-        `;
-        container.appendChild(div);
+function fotoPermitida(valor) {
+    try {
+        const url = new URL(valor);
+        if (url.origin !== ORIGEM || url.username || url.password || url.search || url.hash) return null;
+        // Uma foto antiga foi gravada com duas barras depois do nome da pasta.
+        if (url.pathname.startsWith(FOTOS + 'foto//')) {
+            url.pathname = FOTOS + 'foto/' + url.pathname.slice((FOTOS + 'foto//').length);
+        }
+        const caminho = decodeURIComponent(url.pathname);
+        if (!caminho.startsWith(FOTOS)) return null;
+        const [pasta,...partes] = caminho.slice(FOTOS.length).split('/');
+        if (!['imagens','foto'].includes(pasta) || !partes.length ||
+            partes.some(p => !p || p === '.' || p === '..' || /[\\\u0000-\u001f]/.test(p))) return null;
+        return {src:url.href,pasta,nome:partes.join('/')};
+    } catch { return null; }
+}
+
+async function gravar(tabela, metodo, dados, id) {
+    if (!['filmes','lugares','mensagens'].includes(tabela)) throw new Error();
+    const novo = metodo === 'POST';
+    if (!novo && !/^(?:[0-9]+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.test(String(id))) throw new Error();
+    const filtro = novo ? '' : '&id=eq.' + encodeURIComponent(id);
+    const salvo = await requisicao('/rest/v1/' + tabela + '?select=id' + filtro, {
+        token:await tokenAtual(), metodo, dados, retorno:true
+    });
+    if (!Array.isArray(salvo) || salvo.length !== 1) throw new Aviso('Nenhuma alteração confirmada. Atualize a página.');
+}
+
+async function removerFoto(nome) {
+    await requisicao('/storage/v1/object/imagens', {
+        metodo:'DELETE', token:await tokenAtual(), dados:{prefixes:[nome]}
     });
 }
 
-// --- CARREGAR MENSAGENS ---
-async function carregarMensagens(container) {
-    container.innerHTML = '<p class="texto-centro">Carregando...</p>';
-    
-    // Tabela Mensagens usa 'data'
-    const { data, error } = await supabaseClient
-        .from('mensagens')
-        .select('*')
-        .order('data', {ascending:false});
-
-    if(error) {
-        console.error("Erro Mensagens:", error);
-        container.innerHTML = '<p class="texto-centro">Erro ao carregar mensagens.</p>';
-        return;
-    }
-    
-    if(!data) return;
-    container.innerHTML = '';
-    data.forEach(m => {
-        const btnExcluir = usuarioLogado ? `<button class="excluir-btn" onclick="excluirMensagem('${m.id}', '${m.imagem_url}')">🗑️ Excluir</button>` : '';
-        const div = document.createElement('div');
-        div.className = 'mensagem';
-        
-        const dataFormatada = m.data ? new Date(m.data).toLocaleDateString('pt-BR') : '';
-
-        div.innerHTML = `
-            <img src="${m.imagem_url}">
-            <p>${m.mensagem}</p>
-            <p><small>${dataFormatada}</small></p>
-            ${btnExcluir}
-        `;
-        container.appendChild(div);
-    });
-}
-
-// ======================================================
-//              AÇÕES DE USUÁRIO
-// ======================================================
-window.mudarAba = (aba) => {
-    const abaQuero = document.getElementById('aba-quero-ver');
-    const abaVistos = document.getElementById('aba-ja-vistos');
-    if(abaQuero) abaQuero.style.display = 'none';
-    if(abaVistos) abaVistos.style.display = 'none';
-
-    document.querySelectorAll('.aba-btn').forEach(b => b.classList.remove('ativa'));
-    
-    const abaSelecionada = document.getElementById(`aba-${aba}`);
-    if(abaSelecionada) abaSelecionada.style.display = 'block';
-
-    const idx = aba === 'quero-ver' ? 0 : 1;
-    const btn = document.querySelectorAll('.aba-btn')[idx];
-    if(btn) btn.classList.add('ativa');
-};
-
-window.avaliarFilme = async (id, nota) => {
-    await supabaseClient.from('filmes').update({ assistido: true, nota: nota }).eq('id', id);
-    carregarFilmes();
-};
-
-window.excluirItem = async (tabela, id) => {
-    if(!confirm('Tem certeza?')) return;
-    await supabaseClient.from(tabela).delete().eq('id', id);
-    if(tabela === 'filmes') carregarFilmes();
-    if(tabela === 'lugares') carregarLugares(document.getElementById('lugares-container'));
-};
-
-window.excluirMensagem = async (id, url) => {
-    if(!confirm('Excluir mensagem?')) return;
-    if(url.includes('/imagens/')) await supabaseClient.storage.from('imagens').remove([url.split('/imagens/')[1]]);
-    await supabaseClient.from('mensagens').delete().eq('id', id);
-    carregarMensagens(document.getElementById('mensagens-container'));
-};
-
-// ======================================================
-//              CONFIGURAÇÃO DE FORMULÁRIOS
-// ======================================================
-function configurarFormularios() {
-    
-    // --- 1. FILMES ---
-    const filmeForm = document.getElementById('adicionar-filme-form');
-    if(filmeForm) {
-        filmeForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if(!usuarioLogado) return alert('Faça login!');
-            
-            const nome = document.getElementById('nome-filme').value;
-            await supabaseClient.from('filmes').insert([{ nome_filme: nome }]);
-            alert('Filme salvo!'); 
-            filmeForm.reset(); 
-            // Se estiver na tela de filmes, recarrega
-            carregarFilmes(); 
-        });
-    }
-
-    // --- 2. LUGARES ---
-    const lugarForm = document.getElementById('adicionar-lugar-form');
-    if(lugarForm) {
-        lugarForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if(!usuarioLogado) return alert('Faça login!');
-
-            const nome = document.getElementById('nome-lugar').value;
-            const data = document.getElementById('data-visita').value;
-            await supabaseClient.from('lugares').insert([{ nome_lugar: nome, data_visita: data }]);
-            alert('Lugar salvo!'); 
-            lugarForm.reset();
-        });
-    }
-
-    // --- 3. MENSAGENS (COM FOTO) ---
-    const msgForm = document.getElementById('adicionar-mensagem-form');
-    if(msgForm) {
-        msgForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if(!usuarioLogado) return alert('Faça login!');
-            
-            const btn = msgForm.querySelector('button');
-            const txt = btn.innerText;
-            btn.innerText = 'Enviando...'; btn.disabled = true;
-
+function exclusao(tabela, registro, classe) {
+    const excluir = botao(tabela === 'filmes' ? '🗑️' : '🗑️ Excluir',classe, async () => {
+        if (!confirm(tabela === 'mensagens' ? 'Excluir esta mensagem e sua foto?' : 'Excluir este item?')) return;
+        await gravar(tabela,'DELETE',undefined,registro.id);
+        const foto = fotoPermitida(registro.imagem_url);
+        if (tabela === 'mensagens' && foto?.pasta === 'imagens') {
             try {
-                const imgInput = document.getElementById('imagem-url');
-                const texto = document.getElementById('mensagem').value;
-                
-                if(imgInput.files.length > 0) {
-                    const arquivo = imgInput.files[0];
-                    const nomeArquivo = `public/${Date.now()}-${arquivo.name.replace(/\s/g, '-')}`;
-                    
-                    // Upload Imagem
-                    const { error: upError } = await supabaseClient.storage.from('imagens').upload(nomeArquivo, arquivo);
-                    if(upError) throw upError;
-                    
-                    const urlFinal = `${SUPABASE_URL}/storage/v1/object/public/imagens/${nomeArquivo}`;
-                    
-                    // Salvar no Banco (Usando a data atual)
-                    const hoje = new Date().toISOString(); 
-                    const { error: insError } = await supabaseClient
-                        .from('mensagens')
-                        .insert([{ 
-                            imagem_url: urlFinal, 
-                            mensagem: texto,
-                            data: hoje 
-                        }]);
-                        
-                    if(insError) throw insError;
-                    
-                    alert('Enviado!'); 
-                    msgForm.reset();
-                }
-            } catch(err) { 
-                console.error("ERRO DETALHADO:", err); 
-                alert('Erro no envio: ' + (err.message || err.error_description || 'Olhe o console (F12)'));
-            } finally { 
-                btn.innerText = txt; 
-                btn.disabled = false; 
-            }
-        });
+                const filtro = new URLSearchParams({select:'id',imagem_url:'eq.'+registro.imagem_url,limit:'1'});
+                const outros = await requisicao('/rest/v1/mensagens?' + filtro);
+                if (outros.length === 0) await removerFoto(foto.nome);
+            } catch { alert('Mensagem removida. Não foi possível confirmar a remoção da foto.'); }
+        }
+        await carregar();
+    });
+    excluir.setAttribute('aria-label','Excluir item');
+    return excluir;
+}
+
+function mensagem(m) {
+    const card = elemento('div',null,'mensagem');
+    const foto = fotoPermitida(m.imagem_url);
+    if (foto) {
+        const img = elemento('img');
+        img.alt = 'Foto da mensagem';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.referrerPolicy = 'no-referrer';
+        img.src = foto.src;
+        card.append(img);
+    }
+    card.append(elemento('p',m.mensagem));
+    if (m.data) card.append(elemento('small',new Date(m.data).toLocaleDateString('pt-BR')));
+    if (sessao) card.append(exclusao('mensagens',m,'excluir-btn'));
+    return card;
+}
+
+function lugar(l) {
+    const card = elemento('div',null,'lugar');
+    card.append(elemento('strong','📍 ' + l.nome_lugar));
+    if (l.data_visita) card.append(elemento('small',new Date(l.data_visita+'T12:00:00').toLocaleDateString('pt-BR')));
+    if (sessao) card.append(exclusao('lugares',l,'excluir-btn2'));
+    return card;
+}
+
+function filme(f) {
+    const card = elemento('div',null,'card-filme');
+    if (sessao) card.append(exclusao('filmes',f,'btn-excluir-mini'));
+    card.append(elemento('div',(f.assistido ? '' : '🎬 ') + f.nome_filme,'nome-filme'));
+    if (f.assistido) {
+        const nota = Math.max(0,Math.min(5,Number(f.nota) || 0));
+        card.append(elemento('div','⭐'.repeat(nota)+'☆'.repeat(5-nota)));
+    } else if (sessao) {
+        const area = elemento('div',null,'avaliar-area');
+        area.hidden = true;
+        const abrir = botao('Já assistimos!','btn-ja-vi',() => {abrir.hidden = true; area.hidden = false;});
+        for (let nota=1;nota<=5;nota++) {
+            const estrela = botao('⭐','estrelas-btn',async () => {
+                await gravar('filmes','PATCH',{assistido:true,nota},f.id);
+                await carregar();
+                selecionarAba('ja-vistos');
+            });
+            estrela.setAttribute('aria-label','Nota '+nota+' de 5');
+            area.append(estrela);
+        }
+        card.append(abrir,area);
+    }
+    return card;
+}
+
+function selecionarAba(aba) {
+    for (const btn of document.querySelectorAll('[data-aba]')) {
+        const ativa = btn.dataset.aba === aba;
+        btn.classList.toggle('ativa',ativa);
+        btn.setAttribute('aria-pressed',String(ativa));
+        porId('aba-'+btn.dataset.aba).hidden = !ativa;
     }
 }
+
+async function carregar() {
+    const mensagens = porId('mensagens-container');
+    const lugares = porId('lugares-container');
+    const desejos = porId('lista-desejos-container');
+    const vistos = porId('lista-assistidos-container');
+    const alvo = mensagens || lugares || desejos;
+    if (!alvo) return;
+    const consulta = mensagens ? 'mensagens?select=id,imagem_url,mensagem,data&order=data.desc'
+        : lugares ? 'lugares?select=id,nome_lugar,data_visita&order=data_visita.asc'
+        : 'filmes?select=id,nome_filme,assistido,nota&order=created_at.desc';
+    alvo.replaceChildren(elemento('p','Carregando…','texto-centro'));
+    if (vistos) vistos.replaceChildren();
+    try {
+        const itens = await requisicao('/rest/v1/'+consulta);
+        alvo.replaceChildren();
+        if (desejos) {
+            for (const f of itens) (f.assistido ? vistos : desejos).append(filme(f));
+            if (!desejos.childElementCount) desejos.append(elemento('p','Nenhum filme na fila.','texto-centro'));
+            if (!vistos.childElementCount) vistos.append(elemento('p','Nenhum filme avaliado.','texto-centro'));
+        } else if (itens.length) {
+            alvo.append(...itens.map(mensagens ? mensagem : lugar));
+        } else {
+            alvo.append(elemento('p','Nenhum registro ainda.','texto-centro'));
+        }
+    } catch {
+        for (const destino of [alvo,vistos].filter(Boolean)) {
+            destino.replaceChildren(elemento('p','Não foi possível carregar o conteúdo agora.','aviso'),
+                botao('Tentar novamente','btn-ja-vi',carregar));
+        }
+    }
+}
+
+function campo(id) {
+    const valor = porId(id).value.trim();
+    if (!valor) throw new Aviso('Preencha os campos antes de salvar.');
+    return valor;
+}
+
+async function enviarMensagem() {
+    const arquivo = porId('imagem-url').files[0];
+    const texto = campo('mensagem');
+    if (!arquivo || !tipos.has(arquivo.type) || !arquivo.size || arquivo.size > 15 * 1024 * 1024) {
+        throw new Aviso('Escolha uma foto JPG, PNG ou WebP de até 15 MB.');
+    }
+    let imagem;
+    try { imagem = await createImageBitmap(arquivo); }
+    catch { throw new Aviso('Não foi possível abrir esta foto.'); }
+    imagem.close();
+    const nome = 'public/' + crypto.randomUUID() + '.' + tipos.get(arquivo.type);
+    await requisicao('/storage/v1/object/imagens/' + nome,{
+        metodo:'POST', dados:arquivo, token:await tokenAtual()
+    });
+    try {
+        await gravar('mensagens','POST',{
+            imagem_url: ORIGEM + FOTOS + 'imagens/' + nome,
+            mensagem:texto, data:new Date().toISOString()
+        });
+    } catch (erro) {
+        // Só compensar uma rejeição explícita. Após uma falha de rede a mensagem pode ter sido gravada.
+        if (erro.status >= 400 && erro.status < 500 && erro.status !== 408) {
+            try { await removerFoto(nome); } catch {}
+        }
+        throw erro;
+    }
+}
+
+function formulario(id, salvarItem, sucesso) {
+    const form = porId(id);
+    form.addEventListener('submit',async ev => {
+        ev.preventDefault();
+        const btn = form.querySelector('button');
+        const rotulo = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = 'Salvando…';
+        try {
+            await salvarItem();
+            form.reset();
+            alert(sucesso);
+        } catch (erro) { alert(mostrarErro(erro)); }
+        finally { btn.disabled = false; btn.textContent = rotulo; }
+    });
+}
+
+async function iniciar() {
+    if (window.top !== window.self) { document.body.replaceChildren(); return; }
+    if (porId('login-form')) { entrada(porId('login-form')); return; }
+    await validarSessao();
+    menu();
+    if (porId('adicionar')) {
+        if (!sessao) { location.replace('login.html'); return; }
+        formulario('adicionar-mensagem-form',enviarMensagem,'Mensagem enviada!');
+        formulario('adicionar-filme-form',() => gravar('filmes','POST',{nome_filme:campo('nome-filme')}),'Filme salvo!');
+        formulario('adicionar-lugar-form',() => gravar('lugares','POST',{
+            nome_lugar:campo('nome-lugar'),data_visita:campo('data-visita')
+        }),'Lugar salvo!');
+        porId('adicionar').hidden = false;
+    }
+    for (const btn of document.querySelectorAll('[data-aba]')) {
+        btn.addEventListener('click',() => selecionarAba(btn.dataset.aba));
+    }
+    await carregar();
+}
+
+window.addEventListener('pageshow',evento => {if (evento.persisted) location.reload();});
+document.addEventListener('DOMContentLoaded',iniciar);
