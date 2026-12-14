@@ -128,3 +128,9 @@ button[type="submit"]:hover { transform: translateY(-3px); }
 .excluir-btn:hover { background-color: #cc0000; }
 .btn-excluir-mini { position: absolute; top: 15px; right: 15px; background: transparent; border: none; font-size: 1.2rem; cursor: pointer; opacity: 0.5; }
 .btn-excluir-mini:hover { opacity: 1; color: red; }
+
+[hidden]{display:none!important}
+.mensagem p,.nome-filme,.lugar strong{overflow-wrap:anywhere;white-space:pre-wrap}
+button:disabled{cursor:wait;opacity:.64}
+.aviso{background:white;color:#522081;padding:1rem;text-align:center;border-radius:12px}
+.avaliar-area{margin-top:1rem}
